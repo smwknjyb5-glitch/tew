@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>لعبة التوازن</title>
+<style>
+:root{--bg:#dff1ff;--fg:#12324a;--card:#fff;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f2233;--fg:#e8f3fb;--card:#1b3347}}
+:root[data-theme="dark"]{--bg:#0f2233;--fg:#e8f3fb;--card:#1b3347}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);font-family:Tahoma,"Segoe UI",Arial,sans-serif;display:flex;flex-direction:column;align-items:center;padding:env(safe-area-inset-top,0) 8px env(safe-area-inset-bottom,0);box-sizing:border-box;user-select:none;-webkit-user-select:none}
+h1{font-size:20px;margin:8px 0 2px}
+.bar{display:flex;gap:14px;font-size:15px;margin-bottom:6px}
+.bar b{background:var(--card);padding:3px 12px;border-radius:12px}
+#wrap{position:relative;flex:1;min-height:0;aspect-ratio:400/640;max-width:100%;max-height:calc(100% - 70px)}
+canvas{width:100%;height:100%;border-radius:14px;background:linear-gradient(#8fd3ff,#e9f7ff);touch-action:manipulation;display:block}
+#ov{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;background:rgba(10,30,50,.55);border-radius:14px;color:#fff;padding:20px}
+#ov.h{display:none}.lv{display:flex;gap:8px}.lv button{font-size:15px;padding:6px 16px;background:#cde;opacity:.75}.lv button.on{background:#ff9f1c;opacity:1}
+#ov h2{margin:0;font-size:26px}
+button{font:inherit;font-size:18px;padding:10px 28px;border:0;border-radius:24px;background:#ff9f1c;color:#222;cursor:pointer}
+</style>
+</head>
+<body>
+<h1>⚖️ لعبة التوازن</h1>
+<div class="bar"><span>العلب: <b id="sc">0</b></span><span>مثالية: <b id="pf">0</b></span><span>الأفضل: <b id="bs">0</b></span></div>
+<div id="wrap">
+<canvas id="c" width="400" height="640"></canvas>
+<div id="ov"><h2 id="t">لعبة التوازن</h2><div id="m">اضغط على الشاشة (أو مفتاح المسافة) لإسقاط العلبة.<br>ضعها فوق الأخرى بدقة حتى لا ينهار البرج!</div><div class="lv"><button data-l="e" class="on">سهل</button><button data-l="m">متوسط</button><button data-l="h">صعب</button></div><button id="b">ابدأ اللعب</button></div>
+</div>
+<script>
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const W=400,H=640,bw=84,bh=46;
+const cols=['#e63946','#f4a261','#2a9d8f','#457b9d','#9b5de5','#f72585','#06a77d','#ffb703'];
+const LV={e:{s:0.8,g:0.03,max:1.6,tol:1.3,amp:0.7},m:{s:1.2,g:0.05,max:2.4,tol:1.1,amp:0.85},h:{s:1.6,g:0.09,max:2.4,tol:1,amp:1}};let lv=LV.e;let stack,cur,t,cam,sway,over,pieces,perfect,running=false,best=0,last=0,offSum;
+try{best=+localStorage.getItem('tawazun-best')||0}catch(e){}
+document.getElementById('bs').textContent=best;
+function reset(){stack=[W/2];cur=null;t=0;cam=0;over=false;pieces=[];perfect=0;offSum=0;spawn();upd()}
+function spawn(){cur={x:W/2,y:0,vy:0,drop:false}}
+function upd(){document.getElementById('sc').textContent=stack.length-1;document.getElementById('pf').textContent=perfect}
+function speed(){return lv.s+Math.min(lv.max,(stack.length-1)*lv.g)}
+function drop(){if(!running||over||!cur||cur.drop)return;cur.drop=true;cur.vy=0;cur.y=70-(H-60+cam)}
+function land(){
+  let x=cur.x;
+  if(Math.abs(x-stack[stack.length-1])<9){x=stack[stack.length-1];perfect++}
+  else offSum+=Math.abs(x-stack[stack.length-1]);
+  const arr=stack.concat(x);
+  let fail=-1;
+  for(let i=0;i<arr.length-1;i++){
+    let s=0;for(let j=i+1;j<arr.length;j++)s+=arr[j];
+    const mean=s/(arr.length-1-i);
+    if(Math.abs(mean-arr[i])>bw/2*lv.tol){fail=i;break}
+  }
+  if(fail<0){stack=arr;spawn();upd();return}
+  for(let j=fail+1;j<arr.length;j++)pieces.push({x:arr[j],y:-(j+1)*bh+bh/2,vx:(arr[j]-arr[fail])*0.03+(Math.random()-.5)*2,vy:-2-Math.random()*2,r:0,vr:(Math.random()-.5)*.15,c:j});
+  stack=arr.slice(0,fail+1);cur=null;over=true;upd();
+  const n=stack.length-1+0;
+  setTimeout(end,1400);
+}
+function end(){
+  const score=stack.length-1;
+  if(score>best){best=score;try{localStorage.setItem('tawazun-best',best)}catch(e){}document.getElementById('bs').textContent=best}
+  document.getElementById('t').textContent='انهار البرج! 💥';
+  document.getElementById('m').innerHTML='عدد العلب: <b>'+score+'</b> — الضربات المثالية: <b>'+perfect+'</b>';
+  document.getElementById('b').textContent='إعادة اللعب';
+  document.getElementById('ov').classList.remove('h');running=false;
+}
+function box(x,y,c){
+  ctx.fillStyle=cols[c%cols.length];ctx.fillRect(x-bw/2,y-bh/2,bw,bh);
+  ctx.fillStyle='rgba(255,255,255,.28)';ctx.fillRect(x-7,y-bh/2,14,bh);
+  ctx.strokeStyle='rgba(0,0,0,.45)';ctx.lineWidth=2;ctx.strokeRect(x-bw/2,y-bh/2,bw,bh);
+}
+function step(ts){
+  const dt=Math.min(.033,(ts-last)/1000||0);last=ts;
+  if(running&&!over){
+    t+=dt;
+    if(cur){
+      if(!cur.drop){cur.x=W/2+Math.sin(t*speed())*(W/2-bw/2-6)*lv.amp}
+      else{
+        cur.vy+=1500*dt;cur.y+=cur.vy*dt;
+        const top=-(stack.length)*bh;
+        if(cur.y>=top-bh/2){cur.y=top-bh/2;land()}
+      }
+    }
+  }
+  const target=Math.max(0,(stack.length-5))*bh;
+  cam+=(target-cam)*Math.min(1,dt*4);
+  const n=stack.length-1;
+  const amp=Math.min(.07,.004*n+offSum*.0006);
+  sway=Math.sin((running?t:ts/1000)*2.2)*(over?0:amp);
+  pieces.forEach(p=>{p.vy+=1200*dt/60*0+0.35;p.x+=p.vx;p.y+=p.vy;p.r+=p.vr});
+  draw();requestAnimationFrame(step);
+}
+function draw(){
+  ctx.clearRect(0,0,W,H);
+  const gy=H-60+cam;
+  ctx.save();ctx.translate(0,gy);
+  ctx.fillStyle='#5a8f3c';ctx.fillRect(0,0,W,400);
+  ctx.fillStyle='#7a5230';ctx.fillRect(W/2-70,0,140,10);
+  ctx.save();ctx.translate(W/2,0);ctx.rotate(sway);ctx.translate(-W/2,0);
+  stack.forEach((x,i)=>{box(x,-i*bh-bh/2,i)});
+  ctx.restore();
+  if(cur){
+    const cy=cur.drop?cur.y:(-cam-gy+gy)+0;
+    let y=cur.drop?cur.y:(70-gy);
+    if(!cur.drop){ctx.strokeStyle='#444';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(cur.x,-gy);ctx.lineTo(cur.x,y-bh/2);ctx.stroke();ctx.setLineDash([6,6]);ctx.strokeStyle='rgba(255,255,255,.9)';ctx.beginPath();ctx.moveTo(cur.x,y+bh/2);ctx.lineTo(cur.x,-stack.length*bh);ctx.stroke();ctx.setLineDash([])}
+    box(cur.x,y,stack.length);
+  }
+  pieces.forEach(p=>{ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.r);box(0,0,p.c);ctx.restore()});
+  ctx.restore();
+}
+function start(){reset();running=true;document.getElementById('ov').classList.add('h')}
+document.querySelectorAll('.lv button').forEach(b=>b.onclick=e=>{e.stopPropagation();lv=LV[b.dataset.l];document.querySelectorAll('.lv button').forEach(x=>x.classList.toggle('on',x===b))});
+document.getElementById('b').onclick=e=>{e.stopPropagation();start()};
+cv.addEventListener('pointerdown',drop);
+addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();drop()}});
+reset();requestAnimationFrame(step);
+</script>
+</body>
+</html>
